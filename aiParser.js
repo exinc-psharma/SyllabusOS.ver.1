@@ -103,11 +103,11 @@ function repairJSON(str) {
 async function parseSyllabus(syllabusText, semester) {
   const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-  // Increase limit for demo — send full text for better extraction
-  const maxInput = 50000;
+  // Cap input to ~18,000 characters (~4,500 tokens) to stay strictly within Groq API request limits and prevent HTTP 413 Payload Too Large
+  const maxInput = 18000;
   let inputText = syllabusText;
   if (inputText.length > maxInput) {
-    console.log(`[AI Parser] Input too long (${inputText.length}), truncating to ${maxInput} chars`);
+    console.log(`[AI Parser] Input too long (${inputText.length} chars), truncating to ${maxInput} chars to prevent HTTP 413`);
     inputText = inputText.slice(0, maxInput);
   }
 
@@ -142,7 +142,7 @@ async function parseSyllabus(syllabusText, semester) {
             { role: 'user', content: userMsg }
           ],
           temperature: 0.1,
-          max_tokens: 6000
+          max_tokens: 4000
         }),
         signal: controller.signal
       });
