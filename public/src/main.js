@@ -266,46 +266,85 @@ function populateCards(resp) {
 }
 
 // ─── SAVE MODAL ──────────────────────────────────────────────────────
-function openSaveModal() { 
-    if(saveModal) saveModal.classList.remove('hidden'); 
-    if(saveNameInput) { saveNameInput.value = ''; saveNameInput.focus(); }
-}
-if(saveBtn) saveBtn.addEventListener('click', openSaveModal);
-if(saveDashboardBtn) saveDashboardBtn.addEventListener('click', openSaveModal);
-if(saveCancel) saveCancel.addEventListener('click', () => saveModal.classList.add('hidden'));
-if(saveModal) saveModal.addEventListener('click', e => { if (e.target === saveModal) saveModal.classList.add('hidden'); });
+let isSavingSyllabus = false;
 
-if(saveConfirm) {
-    saveConfirm.addEventListener('click', async () => {
-        const name = saveNameInput.value.trim() || 'Untitled Syllabus';
-        const tempId = (state.currentResponse && state.currentResponse.id) ? state.currentResponse.id : null;
-        try {
-            const data = await saveSyllabus(name, state.currentRawText, state.currentResponse, tempId);
-            if (data.success && data.id) {
-                state.currentResponse.id = data.id;
-                state.currentResponse.name = name;
-                
-                // Automatically save frozen plan if open
-                if (state.currentStudyPlanData) {
-                    const htmlContent = {
-                        dates: { start: $('date-start')?.value||'', mid: $('date-midsem')?.value||'', end: $('date-endsem')?.value||'' },
-                        studyPlan: $('study-plan-list')?.innerHTML || '',
-                        busyWeeks: $('busy-weeks-list')?.innerHTML || ''
-                    };
-                    await saveFrozenSyllabusData(data.id, state.currentRawText, state.currentResponse, state.currentStudyPlanData, htmlContent);
-                }
-                
-                renderProgressTracker(state.currentResponse.courses);
+function openSaveModal() {
+    if (saveModal) saveModal.classList.remove('hidden');
+    if (saveNameInput) {
+        saveNameInput.value = (state.currentResponse && state.currentResponse.name) ? state.currentResponse.name : '';
+        saveNameInput.focus();
+    }
+}
+
+function closeSaveModal(e) {
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    if (saveModal) saveModal.classList.add('hidden');
+}
+
+async function handleSaveConfirm(e) {
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    if (isSavingSyllabus) return;
+    isSavingSyllabus = true;
+
+    const name = (saveNameInput?.value || '').trim() || 'Untitled Syllabus';
+    const tempId = (state.currentResponse && state.currentResponse.id) ? state.currentResponse.id : null;
+
+    // Close modal immediately so the UI never feels stuck while saving
+    closeSaveModal();
+    if (saveConfirm) saveConfirm.disabled = true;
+    showToast(`Saving "${name}"...`, 'info');
+
+    try {
+        const data = await saveSyllabus(name, state.currentRawText, state.currentResponse, tempId);
+        if (data.success && data.id) {
+            state.currentResponse.id = data.id;
+            state.currentResponse.name = name;
+
+            // Automatically save frozen plan if open
+            if (state.currentStudyPlanData) {
+                const htmlContent = {
+                    dates: { start: $('date-start')?.value || '', mid: $('date-midsem')?.value || '', end: $('date-endsem')?.value || '' },
+                    studyPlan: $('study-plan-list')?.innerHTML || '',
+                    busyWeeks: $('busy-weeks-list')?.innerHTML || ''
+                };
+                await saveFrozenSyllabusData(data.id, state.currentRawText, state.currentResponse, state.currentStudyPlanData, htmlContent);
             }
-            showToast(data.success ? `"${name}" saved!` : 'Save failed: ' + (data.error || 'Server error'), data.success ? 'success' : 'error');
-            if (data.success) loadHistoryUI();
-        } catch (err) {
-            console.error('[App] Save error:', err);
-            showToast('Save failed: ' + err.message, 'error');
+
+            renderProgressTracker(state.currentResponse.courses);
         }
-        saveModal.classList.add('hidden');
+        showToast(data.success ? `"${name}" saved!` : 'Save failed: ' + (data.error || 'Server error'), data.success ? 'success' : 'error');
+        if (data.success) loadHistoryUI();
+    } catch (err) {
+        console.error('[App] Save error:', err);
+        showToast('Save failed: ' + err.message, 'error');
+    } finally {
+        isSavingSyllabus = false;
+        if (saveConfirm) saveConfirm.disabled = false;
+    }
+}
+
+if (saveBtn) saveBtn.addEventListener('click', openSaveModal);
+if (saveDashboardBtn) saveDashboardBtn.addEventListener('click', openSaveModal);
+if (saveCancel) saveCancel.addEventListener('click', closeSaveModal);
+if (saveModal) saveModal.addEventListener('click', e => { if (e.target === saveModal) closeSaveModal(); });
+if (saveConfirm) saveConfirm.addEventListener('click', handleSaveConfirm);
+if (saveNameInput) {
+    saveNameInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') handleSaveConfirm(e);
+        else if (e.key === 'Escape') closeSaveModal(e);
     });
 }
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && saveModal && !saveModal.classList.contains('hidden')) {
+        closeSaveModal(e);
+    }
+});
 
 // ─── HISTORY ─────────────────────────────────────────────────────────
 function openDrawer() { 

@@ -27,6 +27,8 @@ Extract EXACTLY what appears in the text. Do NOT invent or hallucinate subjects.
 
 For each course, extract ALL units (typically 4). For each unit include 2-3 key topic names from the syllabus text. For labs, you can list the experiments as topics under a single "Lab Experiments" unit.
 
+For "deliverables", extract UNIQUE semester-level assessments/milestones ONLY ONCE per semester (do NOT repeat the same exam across courses). Use clean names: "Assignments", "Mid-Term Exams", "Internal Practicals", "Mid-Term 2" (ONLY if a second mid-term is mentioned), "External Practicals", "End-Term Exam", plus any specific dated projects/quizzes.
+
 Return ONLY valid JSON. Do not include any conversational text, markdown formatting, or preamble like "Here is the JSON". Start directly with '{' and end with '}':
 
 {
@@ -169,9 +171,93 @@ function splitIntoChunks(text, targetMaxChars = MAX_CHUNK_CHARS) {
   return chunks;
 }
 
+function classifyDeliverable(d) {
+  const rawName = (d.name || d.type || '').trim();
+  const n = rawName.toLowerCase();
+
+  // Distinguish practical/lab/viva exams before general term-end matching
+  if (/(external|end[\s-]*term|term[\s-]*end|final).*(practical|lab|viva)|(practical|lab|viva).*(external|end[\s-]*term|term[\s-]*end)/i.test(n)) {
+    return { key: 'external_practical', name: 'External Practicals', order: 5, type: 'exam', category: 'exam', priority: 'High' };
+  }
+  if (/internal.*(practical|lab|viva)|(practical|lab|viva).*internal/i.test(n)) {
+    return { key: 'internal_practical', name: 'Internal Practicals', order: 3, type: 'exam', category: 'exam', priority: 'Medium' };
+  }
+  if (/mid[\s-]*(term|sem)[\s-]*(2|ii)|second\s*mid[\s-]*(term|sem)|minor[\s-]*2/i.test(n)) {
+    return { key: 'mid_term_2', name: 'Mid-Term 2', order: 4, type: 'exam', category: 'exam', priority: 'High' };
+  }
+  if (/mid[\s-]*(term|sem)|sessional|minor(\s*(1|i))?$/i.test(n) || /\bmid[\s-]*(term|sem)\b/i.test(n)) {
+    return { key: 'mid_term_1', name: 'Mid-Term Exams', order: 2, type: 'exam', category: 'exam', priority: 'High' };
+  }
+  if (/(end[\s-]*term|term[\s-]*end|final)\s*(theory\s*)?(exam|examination|test)?/i.test(n)) {
+    return { key: 'end_term_exam', name: 'End-Term Exam', order: 6, type: 'exam', category: 'exam', priority: 'High' };
+  }
+  if (/assignment|teacher[\s-]*eval|continuous[\s-]*assess|tutorial/i.test(n)) {
+    return { key: 'assignments', name: 'Assignments', order: 1, type: 'assignment', category: 'assignment', priority: 'Medium' };
+  }
+
+  const slug = n.replace(/[^a-z0-9]+/g, ' ').trim();
+  return { key: slug || 'item', name: rawName || 'Deliverable', order: 4.5, type: d.type || 'assignment', category: d.category || d.type || 'assignment', priority: d.priority || 'Medium' };
+}
+
+function dedupeAndOrderDeliverables(deliverables = [], courses = []) {
+  const map = new Map();
+
+  for (const d of deliverables) {
+    const meta = classifyDeliverable(d);
+    const existing = map.get(meta.key);
+    if (!existing) {
+      map.set(meta.key, {
+        ...d,
+        name: meta.name,
+        type: meta.type,
+        category: meta.category,
+        priority: d.priority || meta.priority,
+        confidence: typeof d.confidence === 'number' ? d.confidence : 0.85,
+        _order: meta.order
+      });
+    } else {
+      if (!existing.date && d.date) existing.date = d.date;
+      if (!existing.weight && d.weight) existing.weight = d.weight;
+      if (typeof d.confidence === 'number') {
+        existing.confidence = Math.max(existing.confidence || 0, d.confidence);
+      }
+    }
+  }
+
+  // Enrich standard college milestones when courses exist and have internal/end-term marks or labs
+  if (courses.length > 0) {
+    const hasTheory = courses.some(c => c.type === 'theory');
+    const hasLabs = courses.some(c => c.type === 'lab');
+    const hasMarks = courses.some(c => c.internal_marks || c.end_term_marks);
+
+    const ensure = (key, name, order, type, priority) => {
+      if (!map.has(key)) {
+        map.set(key, { type, name, date: '', weight: '', priority, category: type, confidence: 0.9, _order: order });
+      }
+    };
+
+    if (hasMarks || map.size > 0) {
+      ensure('assignments', 'Assignments', 1, 'assignment', 'Medium');
+      if (hasTheory) ensure('mid_term_1', 'Mid-Term Exams', 2, 'exam', 'High');
+      if (hasLabs) ensure('internal_practical', 'Internal Practicals', 3, 'exam', 'Medium');
+      if (hasLabs) ensure('external_practical', 'External Practicals', 5, 'exam', 'High');
+      if (hasTheory || hasMarks) ensure('end_term_exam', 'End-Term Exam', 6, 'exam', 'High');
+    }
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => {
+      const da = a.date ? Date.parse(a.date) : NaN;
+      const db = b.date ? Date.parse(b.date) : NaN;
+      if (!Number.isNaN(da) && !Number.isNaN(db) && da !== db) return da - db;
+      return (a._order ?? 4.5) - (b._order ?? 4.5);
+    })
+    .map(({ _order, ...rest }) => rest);
+}
+
 function mergeParsedResults(results) {
   const courseMap = new Map();
-  const deliverableMap = new Map();
+  const allDeliverables = [];
 
   for (const res of results) {
     for (const c of (res.courses || [])) {
@@ -221,16 +307,13 @@ function mergeParsedResults(results) {
       }
     }
 
-    for (const d of (res.deliverables || [])) {
-      const key = `${(d.name || d.type || '').trim().toLowerCase()}|${(d.date || '').trim().toLowerCase()}`;
-      if (!key || key === '|') continue;
-      if (!deliverableMap.has(key)) deliverableMap.set(key, d);
-    }
+    allDeliverables.push(...(res.deliverables || []));
   }
 
+  const courses = Array.from(courseMap.values());
   return {
-    courses: Array.from(courseMap.values()),
-    deliverables: Array.from(deliverableMap.values())
+    courses,
+    deliverables: dedupeAndOrderDeliverables(allDeliverables, courses)
   };
 }
 
@@ -362,6 +445,7 @@ async function parseSyllabus(syllabusText, semester) {
 
   if (chunks.length === 1) {
     parsed = await parseChunkWithFallback(chunks[0], semester, 0, false);
+    parsed.deliverables = dedupeAndOrderDeliverables(parsed.deliverables, parsed.courses);
   } else {
     console.log(`[AI Parser] Splitting ${inputText.length} chars into ${chunks.length} parallel chunks across ${GROQ_MODELS.length} models`);
     const settled = await Promise.allSettled(

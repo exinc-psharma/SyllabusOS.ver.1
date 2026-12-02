@@ -4,11 +4,87 @@ import { renderCreditsChart, renderWeightChart, renderCategoryChart } from './ch
 import { saveFrozenSyllabusData } from '../api.js';
 import { renderProgressTracker } from './tracker.js';
 
+function classifyDeliverableClient(d) {
+    const rawName = (d.name || d.type || '').trim();
+    const n = rawName.toLowerCase();
+
+    if (/(external|end[\s-]*term|term[\s-]*end|final).*(practical|lab|viva)|(practical|lab|viva).*(external|end[\s-]*term|term[\s-]*end)/i.test(n)) {
+        return { key: 'external_practical', name: 'External Practicals', order: 5, phase: 'Pre-Finals', type: 'exam', category: 'exam', priority: 'High' };
+    }
+    if (/internal.*(practical|lab|viva)|(practical|lab|viva).*internal/i.test(n)) {
+        return { key: 'internal_practical', name: 'Internal Practicals', order: 3, phase: 'Post Mid-Sem', type: 'exam', category: 'exam', priority: 'Medium' };
+    }
+    if (/mid[\s-]*(term|sem)[\s-]*(2|ii)|second\s*mid[\s-]*(term|sem)|minor[\s-]*2/i.test(n)) {
+        return { key: 'mid_term_2', name: 'Mid-Term 2', order: 4, phase: 'Mid-Sem 2', type: 'exam', category: 'exam', priority: 'High' };
+    }
+    if (/mid[\s-]*(term|sem)|sessional|minor(\s*(1|i))?$/i.test(n) || /\bmid[\s-]*(term|sem)\b/i.test(n)) {
+        return { key: 'mid_term_1', name: 'Mid-Term Exams', order: 2, phase: 'Mid-Semester', type: 'exam', category: 'exam', priority: 'High' };
+    }
+    if (/(end[\s-]*term|term[\s-]*end|final)\s*(theory\s*)?(exam|examination|test)?/i.test(n)) {
+        return { key: 'end_term_exam', name: 'End-Term Exam', order: 6, phase: 'End of Semester', type: 'exam', category: 'exam', priority: 'High' };
+    }
+    if (/assignment|teacher[\s-]*eval|continuous[\s-]*assess|tutorial/i.test(n)) {
+        return { key: 'assignments', name: 'Assignments', order: 1, phase: 'Ongoing', type: 'assignment', category: 'assignment', priority: 'Medium' };
+    }
+
+    const slug = n.replace(/[^a-z0-9]+/g, ' ').trim();
+    return { key: slug || 'item', name: rawName || 'Deliverable', order: 4.5, phase: d.type || 'Task', type: d.type || 'assignment', category: d.category || d.type || 'assignment', priority: d.priority || 'Medium' };
+}
+
+function normalizeDeliverables(deliverables = [], courses = []) {
+    const map = new Map();
+
+    for (const d of deliverables) {
+        const meta = classifyDeliverableClient(d);
+        const existing = map.get(meta.key);
+        if (!existing) {
+            map.set(meta.key, {
+                ...d,
+                name: meta.name,
+                type: meta.type,
+                category: meta.category,
+                priority: d.priority || meta.priority,
+                phase: meta.phase,
+                _order: meta.order
+            });
+        } else {
+            if (!existing.date && d.date) existing.date = d.date;
+            if (!existing.weight && d.weight) existing.weight = d.weight;
+        }
+    }
+
+    if (courses.length > 0) {
+        const hasTheory = courses.some(c => c.type === 'theory');
+        const hasLabs = courses.some(c => c.type === 'lab');
+        const hasMarks = courses.some(c => c.internal_marks || c.end_term_marks);
+        const ensure = (key, name, order, phase, type, priority) => {
+            if (!map.has(key)) {
+                map.set(key, { type, name, date: '', weight: '', priority, category: type, phase, confidence: 0.9, _order: order });
+            }
+        };
+        if (hasMarks || map.size > 0) {
+            ensure('assignments', 'Assignments', 1, 'Ongoing', 'assignment', 'Medium');
+            if (hasTheory) ensure('mid_term_1', 'Mid-Term Exams', 2, 'Mid-Semester', 'exam', 'High');
+            if (hasLabs) ensure('internal_practical', 'Internal Practicals', 3, 'Post Mid-Sem', 'exam', 'Medium');
+            if (hasLabs) ensure('external_practical', 'External Practicals', 5, 'Pre-Finals', 'exam', 'High');
+            if (hasTheory || hasMarks) ensure('end_term_exam', 'End-Term Exam', 6, 'End of Semester', 'exam', 'High');
+        }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+        const da = a.date ? Date.parse(a.date) : NaN;
+        const db = b.date ? Date.parse(b.date) : NaN;
+        if (!Number.isNaN(da) && !Number.isNaN(db) && da !== db) return da - db;
+        return (a._order ?? 4.5) - (b._order ?? 4.5);
+    });
+}
+
 export function populateDashboard(resp) {
     const courses = resp.courses || [];
-    const deliverables = resp.deliverables || [];
+    const rawDeliverables = resp.deliverables || [];
+    const deliverables = normalizeDeliverables(rawDeliverables, courses);
     const summary = resp.summary || {};
-    const mode = detectMode(resp);
+    const mode = detectMode({ courses, deliverables });
 
     // ── Stats ──
     const statCourses = $('stat-courses');
@@ -48,7 +124,7 @@ export function populateDashboard(resp) {
         pList.innerHTML = scored.map(c => `
             <div class="priority-item" data-type="${(c.category || c.type || 'other').toLowerCase()}">
                 <div class="priority-title">${c.course_name || c.name || c.type}</div>
-                <div class="priority-meta"><span>${c.date || (c.credits ? c.credits + ' cr' : '')}</span><span class="weight-badge">${c.weight || ''}</span></div>
+                <div class="priority-meta"><span>${c.date || c.phase || (c.credits ? c.credits + ' cr' : '')}</span><span class="weight-badge">${c.weight || ''}</span></div>
                 <div class="priority-score">Impact Score: <span>${c.score}</span></div>
             </div>
         `).join('');
@@ -63,7 +139,7 @@ export function populateDashboard(resp) {
                 <div class="timeline-event timeline-event-animated" style="animation-delay:${i * 0.06}s">
                     <div class="event-dot ${c.category || c.type}"></div>
                     <div class="event-content">
-                        <div class="event-date">${c.date || c.course_code || c.type}</div>
+                        <div class="event-date">${c.date || c.phase || c.course_code || c.type}</div>
                         <div class="event-title">${c.name || c.course_name || c.type}</div>
                     </div>
                 </div>
