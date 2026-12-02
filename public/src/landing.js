@@ -13,39 +13,17 @@ const landingState = {
 // Initialize Auth for session persistence
 initAuth();
 
-// Preloader Handler with Fail-safe
-const hidePreloader = () => {
-    const preloader = document.getElementById('preloader');
-    if (preloader && !preloader.classList.contains('hidden')) {
-        preloader.classList.add('hidden');
-    }
-};
-
-window.addEventListener('load', () => setTimeout(hidePreloader, 600));
-// Force hide after 3.5s if load event hangs
-setTimeout(hidePreloader, 3500);
-
-// Cursor Glow Effect
-document.addEventListener('DOMContentLoaded', () => {
-    const glow = document.getElementById('cursor-glow');
-    if (glow) {
-        document.addEventListener('mousemove', (e) => {
-            glow.style.left = e.clientX + 'px';
-            glow.style.top = e.clientY + 'px';
-        });
-    }
-});
-
 // Scroll Reveal Logic
 const revealObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
         if (entry.isIntersecting) {
             entry.target.classList.add('visible');
+            revealObserver.unobserve(entry.target);
         }
     });
 }, {
-    threshold: 0.1,
-    rootMargin: '0px 0px -100px 0px'
+    threshold: 0.08,
+    rootMargin: '0px 0px -32px 0px'
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -174,7 +152,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         item.deliverableCount ? `${item.deliverableCount} milestone(s)` : ''
                     ].filter(Boolean).join(' · ');
                     return `
-                    <div class="glass-card history-card reveal">
+                    <div class="surface-card history-card reveal">
                         <div>
                             <div class="date">${dateDisplay}</div>
                             <h4>${item.name || 'Untitled Syllabus'}</h4>
@@ -241,27 +219,4 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
-});
-
-// Tilt Effect for Cards
-document.addEventListener('mousemove', (e) => {
-    const cards = document.querySelectorAll('.glass-card.reveal');
-    const { clientX, clientY } = e;
-    const { innerWidth, innerHeight } = window;
-
-    cards.forEach(card => {
-        const rect = card.getBoundingClientRect();
-        // Only tilt if near the card to save performance
-        const dx = clientX - (rect.left + rect.width / 2);
-        const dy = clientY - (rect.top + rect.height / 2);
-        const dist = Math.sqrt(dx*dx + dy*dy);
-
-        if (dist < 400) {
-            const xRotation = (dy / innerHeight) * 20;
-            const yRotation = (dx / innerWidth) * -20;
-            card.style.transform = `perspective(1000px) rotateX(${xRotation}deg) rotateY(${yRotation}deg) translateY(-8px)`;
-        } else {
-             card.style.transform = '';
-        }
-    });
 });

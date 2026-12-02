@@ -9,23 +9,18 @@
         content="Transform unstructured syllabus text into an intelligent academic planning dashboard with AI.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 
 <body>
-    <!-- Premium UI Elements -->
-    <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div>
-    <div class="bg-blob bg-blob-1" aria-hidden="true"></div>
-    <div class="bg-blob bg-blob-2" aria-hidden="true"></div>
-
     <!-- Top Nav -->
     <nav class="top-nav">
         <div class="logo" id="logo-home" title="Go Home">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect width="24" height="24" rx="6" fill="#6366F1" />
-                <path d="M7 12L10.5 15.5L18 8" stroke="white" stroke-width="2" stroke-linecap="round"
+                <rect width="24" height="24" rx="6" fill="#D4A359" />
+                <path d="M7 12L10.5 15.5L18 8" stroke="#0C0D10" stroke-width="2.2" stroke-linecap="round"
                     stroke-linejoin="round" />
             </svg>
             Syllabus<span>OS</span>
@@ -76,7 +71,7 @@
     <!-- ═══════════════════════════════════════════════════════════ -->
     <main class="screen active" id="screen-1">
         <div class="ingestor-container">
-            <h1>AI Semester Command Center <span class="ai-badge">✦ AI Powered</span></h1>
+            <h1>Semester Command Center <span class="ai-badge">AI Engine</span></h1>
             <p class="subtitle">Turn any syllabus PDF into a structured AI-powered semester dashboard in seconds.</p>
 
             <div class="input-wrapper">
@@ -265,8 +260,8 @@
                 </div>
 
                 <div class="card-section semester-dates-card">
-                    <h2>📅 Semester Schedule</h2>
-                    <p style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.75rem">Enter your dates to
+                    <h2>Semester Schedule</h2>
+                    <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.75rem">Enter your dates to
                         generate a personalized study plan and busy week detection.</p>
                     <div class="dates-row">
                         <div class="date-field">
@@ -293,7 +288,7 @@
                         <div class="busy-weeks-list" id="busy-weeks-list"></div>
                     </div>
                     <div class="card-section">
-                        <h2>📅 Recommended Study Plan</h2>
+                        <h2>Recommended Study Plan</h2>
                         <div class="study-plan-list" id="study-plan-list"></div>
                     </div>
                 </div>
@@ -331,7 +326,7 @@
 
                 <!-- Current Week Goal Banner -->
                 <div class="current-goal-card">
-                    <div class="goal-header">🔥 Current Week Goal</div>
+                    <div class="goal-header">Current Week Goal</div>
                     <div class="goal-content" id="current-goal-text">No pending units found. You're all caught up!</div>
                 </div>
             </div>

@@ -117,10 +117,10 @@ export async function renderProgressTracker(courses) {
 
     if (goalEl) {
         if (!hasPlan) {
-            if (goalHeader) goalHeader.textContent = '🔥 Current Week Goal';
+            if (goalHeader) goalHeader.textContent = 'Current Week Goal';
             goalEl.innerHTML = `<span class="guidance-banner-text guidance-banner-muted">Generate a schedule on the Dashboard to start your study plan.</span>`;
         } else {
-            if (goalHeader) goalHeader.textContent = '📅 Study Guidance';
+            if (goalHeader) goalHeader.textContent = 'Study Guidance';
             goalEl.innerHTML = `<span class="guidance-banner-text guidance-banner-main">Track your weekly progress below. Complete tasks to stay on schedule.</span>`;
         }
     }

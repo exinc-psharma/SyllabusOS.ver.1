@@ -23,7 +23,7 @@ export const sanitizeObjClient = (obj, keyName = "") => {
 // ─── UTILS ───────────────────────────────────────────────────────────
 export const $ = id => document.getElementById(id);
 
-export const COLORS = ['#6366F1', '#A855F7', '#F472B6', '#3B82F6', '#10B981', '#F59E0B', '#F43F5E', '#8B5CF6', '#14B8A6', '#84CC16', '#0EA5E9', '#D946EF'];
+export const COLORS = ['#D4A359', '#38BDF8', '#34D399', '#F87171', '#FB923C', '#2DD4BF', '#A3E635', '#94A3B8', '#EAB308', '#60A5FA', '#E879F9', '#F43F5E'];
 
 
 export function showToast(msg, type = 'info') {

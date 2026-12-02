@@ -103,7 +103,10 @@ export function populateDashboard(resp) {
     const highEffort = allItems.filter(c => (c.estimated_effort || '').toLowerCase() === 'high').length;
     const loadRatio = highEffort / Math.max(allItems.length, 1);
     const statWorkload = $('stat-workload');
-    if(statWorkload) statWorkload.textContent = loadRatio >= 0.5 ? '🔴 Heavy' : (loadRatio >= 0.25 ? '🟡 Moderate' : '🟢 Light');
+    if(statWorkload) {
+        statWorkload.textContent = loadRatio >= 0.5 ? 'Heavy' : (loadRatio >= 0.25 ? 'Moderate' : 'Light');
+        statWorkload.style.color = loadRatio >= 0.5 ? 'var(--exam)' : (loadRatio >= 0.25 ? 'var(--confidence-mid)' : 'var(--confidence-high)');
+    }
 
     // ── Charts ──
     try {
@@ -232,40 +235,40 @@ export function renderInsights(courses, deliverables, mode) {
 
     if (courses.length > 0) {
         const byUnits = [...courses].filter(c => c.units && c.units.length > 0).sort((a, b) => b.units.length - a.units.length);
-        if (byUnits.length > 0) { const h = byUnits[0]; insights.push({ icon: '📚', title: 'Heaviest Syllabus', value: h.course_name, desc: `${h.units.length} units, ${h.units.reduce((s, u) => s + u.topics.length, 0)} topics.`, cls: 'warning' }); }
+        if (byUnits.length > 0) { const h = byUnits[0]; insights.push({ tag: 'SYLLABUS', title: 'Heaviest Syllabus', value: h.course_name, desc: `${h.units.length} units, ${h.units.reduce((s, u) => s + u.topics.length, 0)} topics.`, cls: 'warning' }); }
         const byDiff = [...courses].sort((a, b) => { const e = x => ({ high: 3, medium: 2, low: 1 }[(x || 'medium').toLowerCase()] || 2); return (e(b.estimated_effort) + (parseInt(b.credits) || 0)) - (e(a.estimated_effort) + (parseInt(a.credits) || 0)); });
-        if (byDiff.length > 0) insights.push({ icon: '🎯', title: 'Most Challenging', value: byDiff[0].course_name, desc: `${byDiff[0].credits} credits, ${byDiff[0].estimated_effort || 'Medium'} effort.`, cls: 'info' });
+        if (byDiff.length > 0) insights.push({ tag: 'PRIORITY', title: 'Most Challenging', value: byDiff[0].course_name, desc: `${byDiff[0].credits} credits, ${byDiff[0].estimated_effort || 'Medium'} effort.`, cls: 'info' });
     }
 
     if (deliverables.length > 0) {
         const highPri = deliverables.filter(d => d.priority === 'High');
-        if (highPri.length > 0) insights.push({ icon: '🔥', title: 'High Priority Items', value: `${highPri.length} task(s)`, desc: highPri.map(d => d.name || d.type).join(', '), cls: 'warning' });
+        if (highPri.length > 0) insights.push({ tag: 'URGENT', title: 'High Priority Items', value: `${highPri.length} task(s)`, desc: highPri.map(d => d.name || d.type).join(', '), cls: 'warning' });
         const upcoming = deliverables.filter(d => d.date).sort((a, b) => new Date(a.date) - new Date(b.date));
-        if (upcoming.length > 0) insights.push({ icon: '📅', title: 'Next Deadline', value: upcoming[0].name || upcoming[0].type, desc: `Due: ${upcoming[0].date} · ${upcoming[0].weight || ''}`, cls: 'info' });
+        if (upcoming.length > 0) insights.push({ tag: 'UPCOMING', title: 'Next Deadline', value: upcoming[0].name || upcoming[0].type, desc: `Due: ${upcoming[0].date} · ${upcoming[0].weight || ''}`, cls: 'info' });
     }
 
     const allItems = [...courses, ...deliverables];
     const topFocus = allItems.map(c => ({ ...c, score: computeScore(c) })).sort((a, b) => b.score - a.score).slice(0, 2);
-    if (topFocus.length > 0) insights.push({ icon: '⭐', title: 'Recommended Focus', value: topFocus.map(c => c.course_name || c.name).join(', '), desc: 'Highest impact — prioritize these.', cls: 'success' });
+    if (topFocus.length > 0) insights.push({ tag: 'FOCUS', title: 'Recommended Focus', value: topFocus.map(c => c.course_name || c.name).join(', '), desc: 'Highest impact — prioritize these.', cls: 'success' });
 
     const labs = courses.filter(c => c.type === 'lab');
-    if (labs.length > 0) insights.push({ icon: '🔬', title: 'Labs', value: `${labs.length} lab(s)`, desc: labs.map(l => l.course_name).join(', '), cls: 'purple' });
+    if (labs.length > 0) insights.push({ tag: 'LABS', title: 'Labs', value: `${labs.length} lab(s)`, desc: labs.map(l => l.course_name).join(', '), cls: 'teal' });
 
     const lowConf = allItems.filter(c => (c.confidence || 1) < 0.80);
-    if (lowConf.length > 0) insights.push({ icon: '⚠️', title: 'Low Confidence', value: `${lowConf.length} item(s)`, desc: 'Verify manually.', cls: 'warning' });
+    if (lowConf.length > 0) insights.push({ tag: 'REVIEW', title: 'Low Confidence', value: `${lowConf.length} item(s)`, desc: 'Verify manually.', cls: 'warning' });
 
     const theory = courses.filter(c => c.type === 'theory').length;
     if (courses.length > 0) {
         const balance = theory > 0 && labs.length > 0 ? 'Balanced' : (theory > 0 ? 'Theory-Heavy' : 'Lab-Heavy');
-        insights.push({ icon: '⚖️', title: 'Balance', value: balance, desc: `${theory} theory + ${labs.length} lab(s).`, cls: 'info' });
+        insights.push({ tag: 'RATIO', title: 'Balance', value: balance, desc: `${theory} theory + ${labs.length} lab(s).`, cls: 'info' });
     }
 
-    if (mode === 'mixed') insights.push({ icon: '🔀', title: 'Mixed Format', value: `${courses.length} courses + ${deliverables.length} tasks`, desc: 'Both curriculum and deadline data detected.', cls: 'success' });
+    if (mode === 'mixed') insights.push({ tag: 'MODE', title: 'Mixed Format', value: `${courses.length} courses + ${deliverables.length} tasks`, desc: 'Both curriculum and deadline data detected.', cls: 'success' });
 
     el.innerHTML = insights.map(i => `
         <div class="insight-card ${i.cls}">
             <div class="insight-header">
-                <div class="insight-icon">${i.icon}</div>
+                <span class="insight-tag">${i.tag}</span>
                 <div class="insight-title">${i.title}</div>
             </div>
             <div class="insight-value">${i.value}</div>
@@ -361,7 +364,7 @@ export function renderStudyPlanCustom(courses, startD, midD, endD) {
     let html = '';
 
     if (midSem.length > 0) {
-        html += '<div class="study-week-block border-mid"><div class="study-week-title text-mid">📝 Mid-Sem Preparation</div><div class="study-week-items"><div class="study-week-desc">Focus on Units 1 & 2 of each subject</div></div></div>';
+        html += '<div class="study-week-block border-mid"><div class="study-week-title text-mid">Mid-Sem Preparation</div><div class="study-week-items"><div class="study-week-desc">Focus on Units 1 & 2 of each subject</div></div></div>';
         midChunks.forEach((chunk, i) => {
             if (chunk.length === 0) return;
             const wStart = addDays(startD, i * 7);
@@ -371,7 +374,7 @@ export function renderStudyPlanCustom(courses, startD, midD, endD) {
     }
 
     if (finals.length > 0) {
-        html += '<div class="study-week-block border-exam"><div class="study-week-title text-exam">🎯 Finals Preparation</div><div class="study-week-items"><div class="study-week-desc">Units 3, 4+ — complete remaining syllabus</div></div></div>';
+        html += '<div class="study-week-block border-exam"><div class="study-week-title text-exam">Finals Preparation</div><div class="study-week-items"><div class="study-week-desc">Units 3, 4+ — complete remaining syllabus</div></div></div>';
         finalChunks.forEach((chunk, i) => {
             if (chunk.length === 0) return;
             const wStart = addDays(midD, i * 7);
@@ -382,7 +385,7 @@ export function renderStudyPlanCustom(courses, startD, midD, endD) {
 
     const labs = courses.filter(c => c.type === 'lab');
     if (labs.length > 0) {
-        html += `<div class="study-week-block border-lab"><div class="study-week-title text-lab">🔬 Ongoing Labs</div><div class="study-week-items">${labs.map(l => `<div class="study-item"><span class="study-dot bg-lab"></span>${l.course_name} (${l.credits} cr)</div>`).join('')}</div></div>`;
+        html += `<div class="study-week-block border-lab"><div class="study-week-title text-lab">Ongoing Labs</div><div class="study-week-items">${labs.map(l => `<div class="study-item"><span class="study-dot bg-lab"></span>${l.course_name} (${l.credits} cr)</div>`).join('')}</div></div>`;
     }
 
     el.innerHTML = html;

@@ -111,7 +111,7 @@ function handlePdf(file) {
     if (pdfFilename) {
         pdfFilename.innerHTML = '';
         const label = document.createElement('span');
-        label.textContent = `📄 ${file.name}`;
+        label.textContent = `PDF attached: ${file.name}`;
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'pdf-clear-btn';
@@ -539,16 +539,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (loadId) {
         console.log(`[Init] Deep-link detected: ${loadId}`);
         loadSavedUI(loadId);
-    }
-});
-
-// ─── PREMIUM INTERACTIVE EFFECTS ───────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
-    const glow = $('cursor-glow');
-    if (glow) {
-        document.addEventListener('mousemove', (e) => {
-            glow.style.left = e.clientX + 'px';
-            glow.style.top = e.clientY + 'px';
-        });
     }
 });

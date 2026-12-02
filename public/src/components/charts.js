@@ -24,7 +24,7 @@ function renderDoughnutWithLegend(map, unitSuffix, headingText) {
 
     state.creditsChart = new Chart(ctx, {
         type: 'doughnut',
-        data: { labels: keys, datasets: [{ data: values, backgroundColor: COLORS, borderWidth: 2, borderColor: '#020617', hoverOffset: 4 }] },
+        data: { labels: keys, datasets: [{ data: values, backgroundColor: COLORS, borderWidth: 2, borderColor: '#13151A', hoverOffset: 4 }] },
         options: { responsive: true, maintainAspectRatio: true, cutout: '60%', plugins: { legend: { display: false } } }
     });
 }
