@@ -5,10 +5,19 @@ import { parseSyllabusText, parseSyllabusPdf, saveSyllabus, loadHistoryList, loa
 import { populateDashboard } from './components/dashboard.js';
 import { renderProgressTracker } from './components/tracker.js';
 import { createProfileUI } from './components/profileUI.js';
-import { supabase } from './supabase.js';
+import { createResetPasswordModal } from './components/authModal.js';
+import { supabase, isRecoveryPending, clearRecoveryPending } from './supabase.js';
 
 // Init Authentication Wrapper
 initAuth();
+
+const maybeOpenRecoveryModal = () => {
+    if (!isRecoveryPending) return;
+    clearRecoveryPending();
+    createResetPasswordModal(() => {
+        showToast('Password updated successfully!', 'success');
+    });
+};
 
 // --- AUTH UI HANDLER ---
 const updateNavAuth = async () => {
@@ -20,6 +29,7 @@ const updateNavAuth = async () => {
         if (!document.querySelector('.profile-nav-wrap')) {
             createProfileUI(navActions, session);
         }
+        maybeOpenRecoveryModal();
     }
 };
 
@@ -28,6 +38,12 @@ updateNavAuth();
 
 // Listen for auth changes
 supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+        clearRecoveryPending();
+        createResetPasswordModal(() => {
+            showToast('Password updated successfully!', 'success');
+        });
+    }
     updateNavAuth();
 });
 

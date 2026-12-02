@@ -1,8 +1,8 @@
 /** SyllabusOS Landing Page Interactive Script */
 import { initAuth } from './auth.js';
 import { loadHistoryList } from './api.js';
-import { supabase } from './supabase.js';
-import { createAuthModal } from './components/authModal.js';
+import { supabase, isRecoveryPending, clearRecoveryPending } from './supabase.js';
+import { createAuthModal, createResetPasswordModal } from './components/authModal.js';
 import { createProfileUI } from './components/profileUI.js';
 
 // Global state for landing
@@ -72,9 +72,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Initial check
     updateNavAuth();
+    if (isRecoveryPending) {
+        clearRecoveryPending();
+        createResetPasswordModal(() => { window.location.href = 'app.html'; });
+    }
 
     // Listen for auth changes
     supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+            clearRecoveryPending();
+            createResetPasswordModal(() => { window.location.href = 'app.html'; });
+        }
         updateNavAuth();
     });
 

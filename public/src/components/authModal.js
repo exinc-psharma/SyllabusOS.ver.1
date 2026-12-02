@@ -177,3 +177,90 @@ export function createAuthModal(onSuccess) {
 
     return modal;
 }
+
+export function createResetPasswordModal(onComplete) {
+    if (document.getElementById('reset-password-modal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'reset-password-modal';
+    modal.className = 'auth-modal-overlay';
+    modal.innerHTML = `
+        <div class="glass-card auth-modal">
+            <button class="close-btn" id="close-reset-auth">&times;</button>
+            <div class="auth-header">
+                <h2>Set New <span class="gradient-text">Password</span></h2>
+                <p>Enter a new password for your SyllabusOS account.</p>
+            </div>
+            <form id="reset-password-form">
+                <div class="form-group">
+                    <label>New Password</label>
+                    <input type="password" id="reset-new-password" class="form-input" placeholder="Minimum 6 characters" minlength="6" required>
+                </div>
+                <div class="form-group">
+                    <label>Confirm Password</label>
+                    <input type="password" id="reset-confirm-password" class="form-input" placeholder="Re-enter password" minlength="6" required>
+                </div>
+                <div id="reset-auth-error" class="auth-error-msg"></div>
+                <button type="submit" id="reset-auth-submit" class="btn btn-primary auth-btn">Update Password</button>
+            </form>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const form = modal.querySelector('#reset-password-form');
+    const submitBtn = modal.querySelector('#reset-auth-submit');
+    const errorMsg = modal.querySelector('#reset-auth-error');
+    const closeBtn = modal.querySelector('#close-reset-auth');
+
+    const closeModal = () => {
+        modal.classList.add('hide');
+        setTimeout(() => modal.remove(), 250);
+    };
+
+    closeBtn.onclick = closeModal;
+
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const password = modal.querySelector('#reset-new-password').value;
+        const confirmPassword = modal.querySelector('#reset-confirm-password').value;
+
+        if (password.length < 6) {
+            errorMsg.style.color = '#EF4444';
+            errorMsg.innerText = 'Password must be at least 6 characters.';
+            return;
+        }
+        if (password !== confirmPassword) {
+            errorMsg.style.color = '#EF4444';
+            errorMsg.innerText = 'Passwords do not match.';
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.innerText = 'Updating...';
+        errorMsg.innerText = '';
+
+        try {
+            const { error } = await supabase.auth.updateUser({ password });
+            if (error) throw error;
+
+            if (window.location.hash || window.location.search.includes('code=')) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+
+            errorMsg.style.color = '#10B981';
+            errorMsg.innerText = 'Password updated successfully!';
+            setTimeout(() => {
+                closeModal();
+                if (onComplete) onComplete();
+            }, 900);
+        } catch (err) {
+            errorMsg.style.color = '#EF4444';
+            errorMsg.innerText = err.message || 'Failed to update password.';
+            submitBtn.disabled = false;
+            submitBtn.innerText = 'Update Password';
+        }
+    };
+
+    return modal;
+}
