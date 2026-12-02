@@ -100,9 +100,77 @@ function repairJSON(str) {
   try { return JSON.parse(s); } catch { return null; }
 }
 
-async function parseSyllabus(syllabusText, semester) {
-  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const GROQ_MODELS = [
+  'openai/gpt-oss-120b',
+  'qwen/qwen3.8-27b',
+  'openai/gpt-oss-20b'
+];
 
+async function callGroqModel(model, userMsg) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userMsg }
+        ],
+        temperature: 0.1,
+        max_tokens: 6000
+      }),
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error(`[AI Parser] Groq API Error (${model}): ${response.status} - ${errText}`);
+      throw new Error(`Groq API Error (${model}): ${response.status} - ${errText}`);
+    }
+
+    const completion = await response.json();
+    const raw = (completion.choices?.[0]?.message?.content || '').trim();
+    console.log(`[AI Parser] ${model} returned ${raw.length} chars`);
+
+    // Strip any reasoning blocks and markdown fences
+    let jsonStr = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    if (jsonStr.startsWith('```')) {
+      jsonStr = jsonStr.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
+    }
+
+    // Extract only the JSON part (ignore conversational filler)
+    const firstBrace = jsonStr.indexOf('{');
+    const lastBrace = jsonStr.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+      jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonStr);
+    } catch (jsonErr) {
+      console.warn(`[AI Parser] JSON parse failed on ${model}, attempting repair...`);
+      parsed = repairJSON(jsonStr);
+      if (!parsed) throw new Error('JSON repair failed: ' + jsonErr.message);
+      console.log(`[AI Parser] JSON repaired successfully`);
+    }
+
+    if (!parsed.courses) parsed.courses = [];
+    if (!parsed.deliverables) parsed.deliverables = [];
+    return parsed;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function parseSyllabus(syllabusText, semester) {
   // Increase limit for demo — send full text for better extraction
   const maxInput = 50000;
   let inputText = syllabusText;
@@ -119,77 +187,17 @@ async function parseSyllabus(syllabusText, semester) {
   }
   userMsg += inputText;
 
-  // Only retry for small inputs — large inputs burn too many tokens
-  const maxAttempts = inputText.length > 5000 ? 1 : 2;
+  let lastError = null;
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  for (let i = 0; i < GROQ_MODELS.length; i++) {
+    const model = GROQ_MODELS[i];
     try {
-      console.log(`[AI Parser] Attempt ${attempt + 1}/${maxAttempts} — sending ${inputText.length} chars`);
+      console.log(`[AI Parser] Model ${i + 1}/${GROQ_MODELS.length} (${model}) — sending ${inputText.length} chars`);
+      const parsed = await callGroqModel(model, userMsg);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
-
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'llama-3.3-70b-versatile',
-          messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
-            { role: 'user', content: userMsg }
-          ],
-          temperature: 0.1,
-          max_tokens: 6000
-        }),
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const errText = await response.text();
-        console.error(`[AI Parser] Groq API Error: ${response.status} - ${errText}`);
-        throw new Error(`Groq API Error: ${response.status} - ${errText}`);
-      }
-
-      const completion = await response.json();
-      const raw = completion.choices[0].message.content.trim();
-      console.log(`[AI Parser] Got ${raw.length} chars back`);
-
-      // Strip markdown fences
-      let jsonStr = raw;
-      if (jsonStr.startsWith('```')) {
-        jsonStr = jsonStr.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
-      }
-
-      // Extract only the JSON part (ignore conversational filler like "Here is the resulting JSON:")
-      const firstBrace = jsonStr.indexOf('{');
-      const lastBrace = jsonStr.lastIndexOf('}');
-      if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-        jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
-      }
-
-      // Try normal parse, then repair
-      let parsed;
-      try {
-        parsed = JSON.parse(jsonStr);
-      } catch (jsonErr) {
-        console.warn(`[AI Parser] JSON parse failed, attempting repair...`);
-        parsed = repairJSON(jsonStr);
-        if (!parsed) throw new Error('JSON repair failed: ' + jsonErr.message);
-        console.log(`[AI Parser] JSON repaired successfully`);
-      }
-
-      // Ensure arrays
-      if (!parsed.courses) parsed.courses = [];
-      if (!parsed.deliverables) parsed.deliverables = [];
-
-      // Empty on first try AND we have more attempts → retry
-      if (parsed.courses.length === 0 && parsed.deliverables.length === 0 && attempt < maxAttempts - 1) {
-        console.warn('[AI Parser] Empty, retrying...');
+      if (parsed.courses.length === 0 && parsed.deliverables.length === 0 && i < GROQ_MODELS.length - 1) {
+        console.warn(`[AI Parser] ${model} returned empty extraction, trying next model...`);
+        lastError = new Error(`${model} returned empty extraction`);
         continue;
       }
 
@@ -212,15 +220,15 @@ async function parseSyllabus(syllabusText, semester) {
         if (!d.name) d.name = d.type || 'Unknown';
       }
 
-      console.log(`[AI Parser] ✓ ${parsed.courses.length} courses (${parsed.summary.total_credits} cr), ${parsed.deliverables.length} deliverables`);
+      console.log(`[AI Parser] ✓ (${model}) ${parsed.courses.length} courses (${parsed.summary.total_credits} cr), ${parsed.deliverables.length} deliverables`);
       return parsed;
-
     } catch (err) {
-      console.error(`[AI Parser] ✗ Attempt ${attempt + 1}: ${err.message}`);
-      // Throw on last attempt
-      if (attempt >= maxAttempts - 1) throw new Error('AI failed: ' + err.message);
+      lastError = err;
+      console.error(`[AI Parser] ✗ ${model} failed: ${err.message}`);
     }
   }
+
+  throw new Error('AI failed: ' + (lastError ? lastError.message : 'All models failed'));
 }
 
 module.exports = { parseSyllabus };
