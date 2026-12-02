@@ -1,21 +1,26 @@
 import { $, COLORS } from '../utils.js';
 import { state } from '../state.js';
 
-export function renderCreditsChart(courses) {
-    const ctx = $('credits-chart').getContext('2d');
-    const map = {}; courses.forEach(c => { map[c.course_name || c.type] = parseInt(c.credits) || 0; });
+function renderDoughnutWithLegend(map, unitSuffix, headingText) {
+    const canvas = $('credits-chart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     if (state.creditsChart) state.creditsChart.destroy();
 
-    // Build custom HTML legend
+    const heading = canvas.closest('.card-section')?.querySelector('h2');
+    if (heading && headingText) heading.textContent = headingText;
+
     const legendEl = $('credits-legend');
-    let legendHtml = '';
     const keys = Object.keys(map);
     const values = Object.values(map);
-    keys.forEach((label, i) => {
-        const color = COLORS[i % COLORS.length];
-        legendHtml += `<div class="legend-item"><div class="legend-dot" style="background:${color}"></div><div class="legend-label">${label}</div><div class="legend-value">${values[i]} cr</div></div>`;
-    });
-    legendEl.innerHTML = legendHtml;
+
+    if (legendEl) {
+        legendEl.innerHTML = keys.map((label, i) => {
+            const color = COLORS[i % COLORS.length];
+            const valText = unitSuffix ? `${values[i]}${unitSuffix}` : `${values[i]}`;
+            return `<div class="legend-item"><div class="legend-dot" style="background:${color}"></div><div class="legend-label">${label}</div><div class="legend-value">${valText}</div></div>`;
+        }).join('');
+    }
 
     state.creditsChart = new Chart(ctx, {
         type: 'doughnut',
@@ -24,27 +29,31 @@ export function renderCreditsChart(courses) {
     });
 }
 
-
-export function renderWeightChart(deliverables) {
-    const ctx = $('credits-chart').getContext('2d');
-    const map = {}; deliverables.forEach(d => { map[d.name || d.type] = parseInt(d.weight) || 0; });
-    if (state.creditsChart) state.creditsChart.destroy();
-    state.creditsChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: { labels: Object.keys(map), datasets: [{ data: Object.values(map), backgroundColor: COLORS, borderWidth: 2, borderColor: '#020617', hoverOffset: 4 }] },
-        options: { responsive: true, maintainAspectRatio: true, cutout: '55%', plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 10, font: { family: 'Inter', size: 10, weight: '500' }, color: '#94A3B8' } } } }
-    });
+export function renderCreditsChart(courses) {
+    const map = {};
+    courses.forEach(c => { map[c.course_name || c.type] = parseInt(c.credits) || 0; });
+    renderDoughnutWithLegend(map, ' cr', 'Credits Distribution');
 }
 
+export function renderWeightChart(deliverables) {
+    const map = {};
+    deliverables.forEach(d => {
+        const w = parseInt(d.weight);
+        map[d.name || d.type] = Number.isNaN(w) ? 1 : w;
+    });
+    const hasWeights = deliverables.some(d => parseInt(d.weight) > 0);
+    renderDoughnutWithLegend(map, hasWeights ? '%' : '', hasWeights ? 'Assessment Weight Distribution' : 'Assessment Breakdown');
+}
 
 export function renderCategoryChart(deliverables) {
-    const ctx = $('units-chart').getContext('2d');
+    const canvas = $('units-chart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
     const catMap = {}; deliverables.forEach(d => { const c = d.category || d.type || 'other'; catMap[c] = (catMap[c] || 0) + 1; });
     if (state.unitsChart) state.unitsChart.destroy();
-    
-    // Safety check if canvas doesn't exist
-    if (!ctx) return;
-    
+
     state.unitsChart = new Chart(ctx, {
         type: 'bar',
         data: { labels: Object.keys(catMap).map(k => k.charAt(0).toUpperCase() + k.slice(1)), datasets: [{ label: 'Count', data: Object.values(catMap), backgroundColor: COLORS, borderRadius: 4, barThickness: 24 }] },

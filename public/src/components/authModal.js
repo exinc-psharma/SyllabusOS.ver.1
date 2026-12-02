@@ -51,15 +51,46 @@ export function createAuthModal(onSuccess) {
     const toggleText = modal.querySelector('#toggle-auth-text');
     const errorMsg = modal.querySelector('#auth-error');
     const closeBtn = modal.querySelector('#close-auth');
+    const forgotLink = modal.querySelector('#forgot-password');
 
     closeBtn.onclick = () => {
         modal.classList.add('hide');
         setTimeout(() => modal.remove(), 300);
     };
 
+    if (forgotLink) {
+        forgotLink.onclick = async (e) => {
+            e.preventDefault();
+            const email = (modal.querySelector('#auth-email')?.value || '').trim();
+            if (!email) {
+                errorMsg.style.color = '#EF4444';
+                errorMsg.innerText = 'Enter your email address above, then click Forgot Password.';
+                modal.querySelector('#auth-email')?.focus();
+                return;
+            }
+            forgotLink.style.pointerEvents = 'none';
+            errorMsg.style.color = '#94A3B8';
+            errorMsg.innerText = 'Sending reset link...';
+            try {
+                const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                    redirectTo: window.location.origin + '/app.html'
+                });
+                if (error) throw error;
+                errorMsg.style.color = '#10B981';
+                errorMsg.innerText = 'Password reset link sent! Check your email.';
+            } catch (err) {
+                errorMsg.style.color = '#EF4444';
+                errorMsg.innerText = err.message || 'Failed to send reset link.';
+            } finally {
+                forgotLink.style.pointerEvents = '';
+            }
+        };
+    }
+
     toggleAuth.onclick = (e) => {
         e.preventDefault();
         isLogin = !isLogin;
+        errorMsg.innerText = '';
         submitBtn.innerText = isLogin ? 'Log In' : 'Create Account';
         subtitle.innerText = isLogin ? 'Log in to sync your academic command center.' : 'Join SyllabusOS and master your semester.';
         toggleText.innerHTML = isLogin ? `Don't have an account? <a href="#" id="toggle-auth">Sign Up</a>` : `Already have an account? <a href="#" id="toggle-auth">Log In</a>`;
@@ -75,6 +106,7 @@ export function createAuthModal(onSuccess) {
         
         submitBtn.disabled = true;
         submitBtn.innerText = isLogin ? 'Logging in...' : 'Creating Account...';
+        errorMsg.style.color = '#EF4444';
         errorMsg.innerText = '';
 
         try {
@@ -87,9 +119,17 @@ export function createAuthModal(onSuccess) {
 
             if (res.error) throw res.error;
 
+            if (!res.data.session) {
+                errorMsg.style.color = '#10B981';
+                errorMsg.innerText = 'Account created! Check your email to confirm, then log in.';
+                submitBtn.disabled = false;
+                submitBtn.innerText = 'Log In';
+                return;
+            }
+
             // Success: Trigger Migration if old token exists
             const oldToken = localStorage.getItem('syllabusos_token');
-            if (oldToken) {
+            if (oldToken && res.data.session?.access_token) {
                 try {
                     console.log('Migrating anonymous data...');
                     await fetch('/api/migrate-data', {

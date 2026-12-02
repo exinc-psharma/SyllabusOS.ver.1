@@ -81,10 +81,34 @@ if(uploadZone) {
 if(pdfInput) {
     pdfInput.addEventListener('change', () => { if (pdfInput.files[0]) handlePdf(pdfInput.files[0]); });
 }
+function clearPdf() {
+    state.uploadedPdfFile = null;
+    if (pdfInput) pdfInput.value = '';
+    if (pdfFilename) {
+        pdfFilename.innerHTML = '';
+        pdfFilename.classList.add('hidden');
+    }
+}
+
 function handlePdf(file) {
     state.uploadedPdfFile = file;
-    if(pdfFilename) {
-        pdfFilename.textContent = `📄 ${file.name}`;
+    if (pdfFilename) {
+        pdfFilename.innerHTML = '';
+        const label = document.createElement('span');
+        label.textContent = `📄 ${file.name}`;
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'pdf-clear-btn';
+        clearBtn.title = 'Remove PDF';
+        clearBtn.textContent = '×';
+        clearBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            clearPdf();
+            showToast('PDF cleared — you can paste text or upload another file.', 'info');
+        });
+        pdfFilename.appendChild(label);
+        pdfFilename.appendChild(clearBtn);
         pdfFilename.classList.remove('hidden');
     }
     showToast(`PDF: ${file.name}`, 'info');

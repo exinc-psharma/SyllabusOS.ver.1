@@ -2,8 +2,8 @@
 // We allow HTML for specific fields ending in "Html" (like schedule content)
 export const sanitizeObjClient = (obj, keyName = "") => {
     if (typeof obj === 'string') {
-        // If the key suggests this is HTML content, don't escape < and >
-        if (keyName.toLowerCase().endsWith('html')) return obj;
+        // If the key suggests this is HTML content or plain-text error messages (rendered via textContent), don't escape
+        if (keyName.toLowerCase().endsWith('html') || keyName === 'error_reason' || keyName === 'error') return obj;
         
         return obj.replace(/&(?!(amp|lt|gt|quot|#39);)/g, '&amp;')
                   .replace(/</g, '&lt;')

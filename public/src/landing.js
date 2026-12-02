@@ -160,12 +160,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const d = new Date(dateRaw);
                         dateDisplay = `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear().toString().slice(-2)}`;
                     }
+                    const metaParts = [
+                        `${item.courseCount || 0} course(s)`,
+                        `${item.credits || 0} cr`,
+                        item.deliverableCount ? `${item.deliverableCount} milestone(s)` : ''
+                    ].filter(Boolean).join(' · ');
                     return `
                     <div class="glass-card history-card reveal">
                         <div>
                             <div class="date">${dateDisplay}</div>
                             <h4>${item.name || 'Untitled Syllabus'}</h4>
-                            <p style="font-size: 0.85rem; color: var(--text-muted);">${(item.rawText || '').substring(0, 60)}...</p>
+                            <p style="font-size: 0.85rem; color: var(--text-muted);">${metaParts}</p>
                         </div>
                         <div class="actions">
                             <a href="app.html?id=${item.id}" class="btn btn-primary" style="padding: 8px 20px; font-size: 0.85rem;">Open</a>
